@@ -497,15 +497,23 @@ export function buildReleaseManifest({
   baseUrl,
   existingManifest = null,
 }) {
+  if (!parseSemver(version)) {
+    throw new Error(`Release version is not valid SemVer: "${version}"`)
+  }
   const stamped = assets.map((a) => ({ ...a, version, tag, buildTime }))
   if (!existingManifest) {
     return {
-      version,
-      tag,
-      buildTime,
-      baseUrl,
-      platforms: groupByPlatform(stamped),
-      assets: stamped,
+      manifest: {
+        version,
+        tag,
+        buildTime,
+        baseUrl,
+        platforms: groupByPlatform(stamped),
+        assets: stamped,
+      },
+      replacedSlots: [],
+      addedSlots: [...new Set(stamped.map(assetSlot))],
+      skippedSlots: [],
     }
   }
 
@@ -531,25 +539,50 @@ export function buildReleaseManifest({
   }
 
   const merged = []
+  const replacedSlots = []
+  const skippedSlots = []
   for (const [slot, items] of previousSlots) {
-    const replacement = currentSlots.get(slot)
-    if (replacement && items.every((a) => isAtLeast(version, a.version))) {
+    if (!currentSlots.has(slot)) {
+      merged.push(...items)
       continue
     }
+    const newer = items.filter((a) => !isAtLeast(version, a.version))
+    if (newer.length === 0) {
+      replacedSlots.push(slot)
+      continue
+    }
+    skippedSlots.push({
+      slot,
+      kept: [...new Set(newer.map((a) => a.version))].join(', '),
+    })
     merged.push(...items)
     currentSlots.delete(slot)
   }
+  const addedSlots = [...currentSlots.keys()].filter(
+    (slot) => !replacedSlots.includes(slot),
+  )
   for (const items of currentSlots.values()) merged.push(...items)
   merged.sort((a, b) => a.name.localeCompare(b.name))
 
+  if (replacedSlots.length === 0 && addedSlots.length === 0) {
+    throw new Error(
+      `Release ${version} would not change the download index: every built slot already holds a newer version (${skippedSlots.map((s) => `${s.slot} keeps ${s.kept}`).join('; ')}). Publish a version that sorts above these in SemVer.`,
+    )
+  }
+
   const currentIsLatest = isAtLeast(version, existing.version)
   return {
-    version: currentIsLatest ? version : existing.version,
-    tag: currentIsLatest ? tag : existing.tag,
-    buildTime: currentIsLatest ? buildTime : existing.buildTime,
-    baseUrl,
-    platforms: groupByPlatform(merged),
-    assets: merged,
+    manifest: {
+      version: currentIsLatest ? version : existing.version,
+      tag: currentIsLatest ? tag : existing.tag,
+      buildTime: currentIsLatest ? buildTime : existing.buildTime,
+      baseUrl,
+      platforms: groupByPlatform(merged),
+      assets: merged,
+    },
+    replacedSlots,
+    addedSlots,
+    skippedSlots,
   }
 }
 
@@ -576,14 +609,15 @@ function main() {
     )
   }
 
-  const manifest = buildReleaseManifest({
-    assets,
-    tag: args.tag,
-    version: args.version,
-    buildTime: args.buildTime,
-    baseUrl: args.baseUrl,
-    existingManifest: loadExistingManifest(args.existingManifest),
-  })
+  const { manifest, replacedSlots, addedSlots, skippedSlots } =
+    buildReleaseManifest({
+      assets,
+      tag: args.tag,
+      version: args.version,
+      buildTime: args.buildTime,
+      baseUrl: args.baseUrl,
+      existingManifest: loadExistingManifest(args.existingManifest),
+    })
 
   fs.mkdirSync(args.outDir, { recursive: true })
   const jsonPath = path.join(args.outDir, 'releases.json')
@@ -592,9 +626,14 @@ function main() {
   fs.writeFileSync(jsonPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   fs.writeFileSync(htmlPath, renderHtml(manifest), 'utf8')
 
+  for (const { slot, kept } of skippedSlots) {
+    console.log(
+      `::warning::Not publishing ${slot} from ${args.version}: download index keeps newer ${kept}`,
+    )
+  }
   const preserved = manifest.assets.filter((a) => a.tag !== args.tag)
   console.log(
-    `Generated ${htmlPath} and ${jsonPath} for ${args.tag} (${assets.length} new artifacts, ${preserved.length} preserved: ${preserved.map((a) => `${a.name}@${a.tag}`).join(', ') || 'none'})`,
+    `Generated ${htmlPath} and ${jsonPath} for ${args.tag} (replaced: ${replacedSlots.join(', ') || 'none'}; added: ${addedSlots.join(', ') || 'none'}; skipped: ${skippedSlots.map((s) => s.slot).join(', ') || 'none'}; preserved from other tags: ${preserved.map((a) => `${a.name}@${a.tag}`).join(', ') || 'none'})`,
   )
 }
 

@@ -45,16 +45,19 @@ const macX64 = (n, sha) =>
 const linuxDeb = (n) =>
   asset(`v${v(n)}`, `Clash.Verge_${v(n)}_amd64.deb`, 'linux', 'x64', 'DEB')
 
-function build(n, assets, existingManifest) {
+function buildResult(version, assets, existingManifest) {
   return buildReleaseManifest({
     assets,
-    tag: `v${v(n)}`,
-    version: v(n),
-    buildTime: `T${n}`,
+    tag: `v${version}`,
+    version,
+    buildTime: `T-${version}`,
     baseUrl: BASE,
     existingManifest,
   })
 }
+
+const build = (n, assets, existingManifest) =>
+  buildResult(v(n), assets, existingManifest).manifest
 
 // Legacy releases.json written before per-asset version/tag were recorded.
 const legacyFull11 = {
@@ -113,16 +116,14 @@ test('same-tag partial rerun replaces its slot and keeps other same-tag assets',
   assert.ok(m.assets.find((a) => a.name === winExe(12).name))
 })
 
-test('older-version publish never displaces newer assets or top-level version', () => {
+test('older-version publish that would change nothing fails closed', () => {
   const current = build(12, [macArm(12)], legacyFull11)
-  const m = build(10, [macArm(10), winExe(10)], current)
-  assert.equal(m.version, v(12))
-  assert.equal(m.tag, `v${v(12)}`)
-  const names = m.assets.map((a) => a.name)
-  assert.ok(names.includes(macArm(12).name))
-  assert.ok(names.includes(winExe(11).name))
-  assert.ok(!names.includes(macArm(10).name))
-  assert.ok(!names.includes(winExe(10).name))
+  assert.throws(
+    () => build(10, [macArm(10), winExe(10)], current),
+    (err) =>
+      err.message.includes('macos:ARM64:DMG keeps 2.6.0-wp.12') &&
+      err.message.includes('windows:x64:EXE keeps 2.6.0-wp.11'),
+  )
 })
 
 test('malformed existing releases.json fails instead of being overwritten', () => {
@@ -135,4 +136,36 @@ test('malformed existing releases.json fails instead of being overwritten', () =
     }),
   )
   assert.throws(() => build(12, [macArm(12)], { assets: 'nope' }))
+})
+
+test('older build of one slot is skipped explicitly while its new slots are added', () => {
+  const current = build(12, [macArm(12)], null)
+  const r = buildResult(v(11), [macArm(11), winExe(11)], current)
+  assert.deepEqual(r.skippedSlots, [{ slot: 'macos:ARM64:DMG', kept: v(12) }])
+  assert.deepEqual(r.addedSlots, ['windows:x64:EXE'])
+  assert.equal(r.manifest.version, v(12))
+  assert.ok(r.manifest.assets.find((a) => a.name === macArm(12).name))
+  assert.ok(r.manifest.assets.find((a) => a.name === winExe(11).name))
+})
+
+test('stable 2.6.0 shadowing a later 2.6.0-wp.N build fails closed with a diagnostic', () => {
+  const stableMac = asset(
+    'v2.6.0',
+    'Clash.Verge_2.6.0_aarch64.dmg',
+    'macos',
+    'ARM64',
+    'DMG',
+  )
+  const stable = buildResult('2.6.0', [stableMac], null).manifest
+  assert.throws(
+    () => build(13, [macArm(13)], stable),
+    /would not change the download index: .*macos:ARM64:DMG keeps 2\.6\.0/,
+  )
+})
+
+test('non-SemVer release version is rejected', () => {
+  assert.throws(
+    () => buildResult('dev-abc', [macArm(12)], null),
+    /not valid SemVer/,
+  )
 })

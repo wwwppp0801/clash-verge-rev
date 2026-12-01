@@ -333,6 +333,9 @@ jobs:
         with:
           node-version: '26.13.1'
 
+      - name: Test R2 metadata generators
+        run: node --test scripts-workflow/generate-r2-index.test.mjs scripts-workflow/generate-r2-updater-manifest.test.mjs
+
       - name: Download installer artifacts
         uses: actions/download-artifact@v4
         with:
@@ -351,6 +354,9 @@ jobs:
             : > existing-sums.txt
           elif [ "$HTTP_STATUS" != "200" ]; then
             echo "::error::Failed to fetch existing SHA256SUMS.txt (HTTP ${HTTP_STATUS}); refusing to overwrite it"
+            exit 1
+          elif [ ! -s existing-sums.txt ] || grep -Evq '^[0-9a-f]{64}  [^/]+$' existing-sums.txt; then
+            echo "::error::Existing SHA256SUMS.txt for ${RELEASE_TAG} is empty or malformed; refusing to merge"
             exit 1
           fi
           awk 'NR == FNR { seen[substr($0, 67)] = 1; print; next } !(substr($0, 67) in seen)' \
