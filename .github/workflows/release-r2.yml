@@ -137,8 +137,31 @@ jobs:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
         run: |
           set -euo pipefail
+          if [ "${RUNNER_OS}" = "macOS" ]; then
+            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID; do
+              if [ -z "${!name}" ]; then
+                echo "::error::Missing repository secret ${name} required for macOS code signing"
+                exit 1
+              fi
+            done
+            # The Tauri bundler treats set-but-empty notarization variables as credentials.
+            if [ -n "${APPLE_ID}" ] && [ -n "${APPLE_PASSWORD}" ]; then
+              echo "Apple notarization credentials present; Tauri will notarize and staple the app bundle"
+            else
+              echo "::warning::APPLE_ID/APPLE_PASSWORD not set; macOS build will be Developer ID signed but NOT notarized"
+              unset APPLE_ID APPLE_PASSWORD
+            fi
+          else
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_ID APPLE_PASSWORD
+          fi
           if [ -z "${TAURI_UPDATER_PUBLIC_KEY}" ]; then
             echo "::error::Missing repository variable TAURI_UPDATER_PUBLIC_KEY"
             exit 1
@@ -166,6 +189,48 @@ jobs:
             }, null, 2) + "\n");
           '
           pnpm build --target ${{ matrix.target }} --config tauri.r2-updater.conf.json
+
+      - name: Verify macOS code signature
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          NOTARIZE: ${{ secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=() dmgs=()
+          for base in "target/${BUILD_TARGET}/release/bundle" "src-tauri/target/${BUILD_TARGET}/release/bundle"; do
+            apps+=("$base"/macos/*.app)
+            dmgs+=("$base"/dmg/*.dmg)
+          done
+          if [ ${#apps[@]} -eq 0 ] || [ ${#dmgs[@]} -eq 0 ]; then
+            echo "::error::No macOS .app or .dmg bundle found for ${BUILD_TARGET}"
+            exit 1
+          fi
+          check_identity() {
+            local info
+            info="$(codesign -dvv "$1" 2>&1)"
+            if ! grep -qxF "Authority=${APPLE_SIGNING_IDENTITY}" <<<"$info" || ! grep -qxF "TeamIdentifier=${APPLE_TEAM_ID}" <<<"$info"; then
+              echo "::error::$1 is not signed by the expected Developer ID identity"
+              grep -E '^(Authority|TeamIdentifier)=' <<<"$info" || true
+              exit 1
+            fi
+          }
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            check_identity "$app"
+            if [ "$NOTARIZE" = "true" ]; then
+              xcrun stapler validate "$app"
+              spctl --assess --type execute --verbose=4 "$app"
+            fi
+          done
+          for dmg in "${dmgs[@]}"; do
+            codesign --verify --strict --verbose=2 "$dmg"
+            check_identity "$dmg"
+          done
 
       - name: Collect installer and updater artifacts
         shell: bash
