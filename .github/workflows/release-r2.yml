@@ -12,6 +12,11 @@ on:
         required: false
         default: 'x86_64-pc-windows-msvc,aarch64-apple-darwin'
         type: string
+      dry_run:
+        description: 'Build and generate against live manifests, upload site preview as a workflow artifact, skip R2 upload'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -316,8 +321,6 @@ jobs:
       group: release-r2-publish
       cancel-in-progress: false
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       BUILD_TIME: ${{ needs.prepare.outputs.build_time }}
@@ -408,8 +411,22 @@ jobs:
             --pub-date "$BUILD_TIME" \
             ${EXISTING_MANIFEST:+--existing-manifest "$EXISTING_MANIFEST"}
 
+      - name: Upload dry-run preview
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2-preview-${{ needs.prepare.outputs.tag }}
+          path: |
+            site/
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+
       - name: Upload artifacts, index, and updater manifest to Cloudflare R2
+        if: ${{ !inputs.dry_run }}
         shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           for file in artifacts/*; do
