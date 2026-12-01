@@ -2,6 +2,9 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { compareSemver, parseSemver } from './generate-r2-updater-manifest.mjs'
 
 const INSTALLER_EXTENSIONS = [
   '.exe',
@@ -20,6 +23,7 @@ function parseArgs(argv) {
     version: process.env.RELEASE_VERSION || '',
     baseUrl: process.env.R2_BASE_URL || 'https://clash.wangp.org',
     buildTime: process.env.BUILD_TIME || new Date().toISOString(),
+    existingManifest: '',
   }
 
   for (let i = 2; i < argv.length; i += 1) {
@@ -43,6 +47,9 @@ function parseArgs(argv) {
       i += 1
     } else if (key === '--build-time') {
       args.buildTime = next
+      i += 1
+    } else if (key === '--existing-manifest') {
+      args.existingManifest = next
       i += 1
     }
   }
@@ -121,7 +128,7 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;')
 }
 
-function collectAssets(artifactsDir, baseUrl, tag) {
+export function collectAssets(artifactsDir, baseUrl, tag) {
   if (!fs.existsSync(artifactsDir)) {
     throw new Error(`Artifacts directory does not exist: ${artifactsDir}`)
   }
@@ -159,7 +166,7 @@ function collectAssets(artifactsDir, baseUrl, tag) {
   return assets
 }
 
-function renderPlatformSection(title, subtitle, items) {
+function renderPlatformSection(title, subtitle, items, tag) {
   if (items.length === 0) {
     return `
       <section class="platform-card">
@@ -180,6 +187,7 @@ function renderPlatformSection(title, subtitle, items) {
               <a class="artifact-link" href="${escapeHtml(item.url)}">${escapeHtml(item.name)}</a>
               <span class="badge">${escapeHtml(item.arch)}</span>
               <span class="badge badge-muted">${escapeHtml(item.ext)}</span>
+              ${item.tag && item.tag !== tag ? `<span class="badge badge-muted">${escapeHtml(item.tag)}</span>` : ''}
             </div>
             <div class="artifact-meta">
               <span>Size: <strong>${escapeHtml(item.sizeFormatted)}</strong></span>
@@ -206,13 +214,24 @@ function renderPlatformSection(title, subtitle, items) {
 function renderHtml(manifest) {
   const { version, tag, buildTime, platforms } = manifest
   const sections = [
-    renderPlatformSection('Windows', 'x64 (.exe / .msi)', platforms.windows),
+    renderPlatformSection(
+      'Windows',
+      'x64 (.exe / .msi)',
+      platforms.windows,
+      tag,
+    ),
     renderPlatformSection(
       'macOS',
       'Apple Silicon & Intel (.dmg)',
       platforms.macos,
+      tag,
     ),
-    renderPlatformSection('Linux', 'Debian / RPM / AppImage', platforms.linux),
+    renderPlatformSection(
+      'Linux',
+      'Debian / RPM / AppImage',
+      platforms.linux,
+      tag,
+    ),
   ].join('\n')
 
   return `<!doctype html>
@@ -435,6 +454,118 @@ function renderHtml(manifest) {
 `
 }
 
+function assetSlot(asset) {
+  return `${asset.platform}:${asset.arch}:${asset.ext}`
+}
+
+function isAtLeast(version, other) {
+  if (!parseSemver(version) || !parseSemver(other)) return true
+  return compareSemver(version, other) >= 0
+}
+
+export function validateExistingManifest(existing) {
+  if (
+    !existing ||
+    typeof existing !== 'object' ||
+    typeof existing.version !== 'string' ||
+    typeof existing.tag !== 'string' ||
+    !Array.isArray(existing.assets)
+  ) {
+    throw new Error('Existing releases.json has an unexpected shape')
+  }
+  for (const asset of existing.assets) {
+    for (const field of ['name', 'platform', 'arch', 'ext', 'sha256', 'url']) {
+      if (typeof asset?.[field] !== 'string' || !asset[field]) {
+        throw new Error(
+          `Existing releases.json asset is missing "${field}": ${JSON.stringify(asset)}`,
+        )
+      }
+    }
+  }
+  return existing
+}
+
+/**
+ * Each asset slot (platform + arch + package type) is owned by whichever release
+ * last published it, so a partial build only replaces the slots it produced.
+ */
+export function buildReleaseManifest({
+  assets,
+  tag,
+  version,
+  buildTime,
+  baseUrl,
+  existingManifest = null,
+}) {
+  const stamped = assets.map((a) => ({ ...a, version, tag, buildTime }))
+  if (!existingManifest) {
+    return {
+      version,
+      tag,
+      buildTime,
+      baseUrl,
+      platforms: groupByPlatform(stamped),
+      assets: stamped,
+    }
+  }
+
+  const existing = validateExistingManifest(existingManifest)
+  const previous = existing.assets.map((a) => ({
+    ...a,
+    version: a.version || existing.version,
+    tag: a.tag || existing.tag,
+    buildTime: a.buildTime || existing.buildTime,
+  }))
+
+  const currentSlots = new Map()
+  for (const asset of stamped) {
+    const slot = assetSlot(asset)
+    if (!currentSlots.has(slot)) currentSlots.set(slot, [])
+    currentSlots.get(slot).push(asset)
+  }
+  const previousSlots = new Map()
+  for (const asset of previous) {
+    const slot = assetSlot(asset)
+    if (!previousSlots.has(slot)) previousSlots.set(slot, [])
+    previousSlots.get(slot).push(asset)
+  }
+
+  const merged = []
+  for (const [slot, items] of previousSlots) {
+    const replacement = currentSlots.get(slot)
+    if (replacement && items.every((a) => isAtLeast(version, a.version))) {
+      continue
+    }
+    merged.push(...items)
+    currentSlots.delete(slot)
+  }
+  for (const items of currentSlots.values()) merged.push(...items)
+  merged.sort((a, b) => a.name.localeCompare(b.name))
+
+  const currentIsLatest = isAtLeast(version, existing.version)
+  return {
+    version: currentIsLatest ? version : existing.version,
+    tag: currentIsLatest ? tag : existing.tag,
+    buildTime: currentIsLatest ? buildTime : existing.buildTime,
+    baseUrl,
+    platforms: groupByPlatform(merged),
+    assets: merged,
+  }
+}
+
+function groupByPlatform(assets) {
+  return {
+    windows: assets.filter((a) => a.platform === 'windows'),
+    macos: assets.filter((a) => a.platform === 'macos'),
+    linux: assets.filter((a) => a.platform === 'linux'),
+  }
+}
+
+function loadExistingManifest(filePath) {
+  if (!filePath) return null
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'))
+}
+
 function main() {
   const args = parseArgs(process.argv)
   const assets = collectAssets(args.artifactsDir, args.baseUrl, args.tag)
@@ -445,20 +576,14 @@ function main() {
     )
   }
 
-  const platforms = {
-    windows: assets.filter((a) => a.platform === 'windows'),
-    macos: assets.filter((a) => a.platform === 'macos'),
-    linux: assets.filter((a) => a.platform === 'linux'),
-  }
-
-  const manifest = {
-    version: args.version,
+  const manifest = buildReleaseManifest({
+    assets,
     tag: args.tag,
+    version: args.version,
     buildTime: args.buildTime,
     baseUrl: args.baseUrl,
-    platforms,
-    assets,
-  }
+    existingManifest: loadExistingManifest(args.existingManifest),
+  })
 
   fs.mkdirSync(args.outDir, { recursive: true })
   const jsonPath = path.join(args.outDir, 'releases.json')
@@ -467,9 +592,15 @@ function main() {
   fs.writeFileSync(jsonPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   fs.writeFileSync(htmlPath, renderHtml(manifest), 'utf8')
 
+  const preserved = manifest.assets.filter((a) => a.tag !== args.tag)
   console.log(
-    `Generated ${htmlPath} and ${jsonPath} for ${args.tag} (${assets.length} artifacts)`,
+    `Generated ${htmlPath} and ${jsonPath} for ${args.tag} (${assets.length} new artifacts, ${preserved.length} preserved: ${preserved.map((a) => `${a.name}@${a.tag}`).join(', ') || 'none'})`,
   )
 }
 
-main()
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main()
+}

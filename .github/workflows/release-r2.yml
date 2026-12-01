@@ -344,20 +344,42 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          (cd artifacts && sha256sum * > SHA256SUMS.txt)
+          (cd artifacts && sha256sum * > ../current-sums.txt)
+          # Same-tag partial reruns must keep checksums of files published by earlier runs.
+          HTTP_STATUS="$(curl -sS -w '%{http_code}' -o existing-sums.txt "${R2_BASE_URL}/releases/${RELEASE_TAG}/SHA256SUMS.txt?t=$(date +%s)")"
+          if [ "$HTTP_STATUS" = "404" ]; then
+            : > existing-sums.txt
+          elif [ "$HTTP_STATUS" != "200" ]; then
+            echo "::error::Failed to fetch existing SHA256SUMS.txt (HTTP ${HTTP_STATUS}); refusing to overwrite it"
+            exit 1
+          fi
+          awk 'NR == FNR { seen[substr($0, 67)] = 1; print; next } !(substr($0, 67) in seen)' \
+            current-sums.txt existing-sums.txt | sort -k2 > artifacts/SHA256SUMS.txt
           cat artifacts/SHA256SUMS.txt
 
       - name: Generate R2 index.html, releases.json, and updater/latest.json
         shell: bash
         run: |
           set -euo pipefail
+          EXISTING_RELEASES=""
+          HTTP_STATUS="$(curl -sS -w '%{http_code}' -o existing-releases.json "${R2_BASE_URL}/releases.json?t=$(date +%s)")"
+          if [ "$HTTP_STATUS" = "200" ]; then
+            EXISTING_RELEASES="existing-releases.json"
+          elif [ "$HTTP_STATUS" = "404" ]; then
+            rm -f existing-releases.json
+          else
+            echo "::error::Failed to fetch existing releases.json (HTTP ${HTTP_STATUS}); refusing to overwrite live download index"
+            exit 1
+          fi
+
           node scripts-workflow/generate-r2-index.mjs \
             --artifacts-dir artifacts \
             --out-dir site \
             --tag "$RELEASE_TAG" \
             --version "$RELEASE_VERSION" \
             --base-url "$R2_BASE_URL" \
-            --build-time "$BUILD_TIME"
+            --build-time "$BUILD_TIME" \
+            ${EXISTING_RELEASES:+--existing-manifest "$EXISTING_RELEASES"}
 
           EXISTING_MANIFEST=""
           HTTP_STATUS="$(curl -sS -w '%{http_code}' -o existing-latest.json "${R2_BASE_URL}/updater/latest.json?t=$(date +%s)")"
