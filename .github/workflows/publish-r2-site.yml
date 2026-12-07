@@ -1,0 +1,59 @@
+name: Publish R2 Download Page
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-site:
+    name: Render and publish index.html
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-r2-publish
+      cancel-in-progress: false
+    env:
+      R2_BUCKET: clash-verge-rev
+      R2_BASE_URL: https://clash.wangp.org
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+
+      - name: Test R2 metadata generators
+        run: node --test scripts-workflow/generate-r2-index.test.mjs scripts-workflow/generate-r2-updater-manifest.test.mjs
+
+      - name: Fetch published releases.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP_STATUS="$(curl -sS -w '%{http_code}' -o releases.json "${R2_BASE_URL}/releases.json?t=$(date +%s)")"
+          if [ "$HTTP_STATUS" != "200" ]; then
+            echo "::error::Failed to fetch releases.json (HTTP ${HTTP_STATUS})"
+            exit 1
+          fi
+          if [ ! -s releases.json ]; then
+            echo "::error::Published releases.json is empty"
+            exit 1
+          fi
+
+      - name: Render index.html
+        run: node scripts-workflow/generate-r2-index.mjs --from-manifest releases.json --out-dir site
+
+      - name: Upload index.html to Cloudflare R2
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler r2 object put "${R2_BUCKET}/index.html" \
+            --file site/index.html \
+            --content-type "text/html; charset=utf-8" \
+            --cache-control "no-store" \
+            --remote
