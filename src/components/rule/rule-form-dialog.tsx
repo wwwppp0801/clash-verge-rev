@@ -116,10 +116,19 @@ export const RuleFormDialog = ({
             size="small"
             options={RULE_TYPE_OPTIONS}
             value={ruleType}
-            onInputChange={(_, value) => {
-              setRuleType(value)
-              if (!NO_RESOLVE_RULE_TYPES.has(value.trim().toUpperCase())) {
+            onChange={(_, newValue) => {
+              const next = typeof newValue === 'string' ? newValue : ''
+              setRuleType(next)
+              if (!NO_RESOLVE_RULE_TYPES.has(next.trim().toUpperCase())) {
                 setNoResolve(false)
+              }
+            }}
+            onInputChange={(_, value, reason) => {
+              if (reason === 'input' || reason === 'clear') {
+                setRuleType(value)
+                if (!NO_RESOLVE_RULE_TYPES.has(value.trim().toUpperCase())) {
+                  setNoResolve(false)
+                }
               }
             }}
             getOptionLabel={(option) => {
