@@ -170,12 +170,15 @@
       "title": "Nodes",
       "actions": {
         "addNode": "Add Node",
-        "duplicateNode": "Duplicate Node"
+        "duplicateNode": "Duplicate Node",
+        "testLatency": "測試延遲",
+        "testAll": "測試全部節點延遲"
       },
       "labels": {
         "empty": "No nodes in current profile. Click \"Add Node\" to create one.",
         "searchPlaceholder": "Search nodes by name, protocol, or server...",
-        "noMatch": "No matching nodes found"
+        "noMatch": "No matching nodes found",
+        "notLoaded": "節點未在目前核心中載入，無法測試"
       },
       "dialog": {
         "addTitle": "Add Node",

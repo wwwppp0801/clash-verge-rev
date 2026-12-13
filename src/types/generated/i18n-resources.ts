@@ -114,6 +114,8 @@ export interface TranslationResources {
           actions: {
             addNode: string
             duplicateNode: string
+            testAll: string
+            testLatency: string
           }
           dialog: {
             addTitle: string
@@ -144,6 +146,7 @@ export interface TranslationResources {
           labels: {
             empty: string
             noMatch: string
+            notLoaded: string
             searchPlaceholder: string
           }
           messages: {

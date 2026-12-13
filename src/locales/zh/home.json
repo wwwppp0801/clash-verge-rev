@@ -170,12 +170,15 @@
       "title": "节点列表",
       "actions": {
         "addNode": "添加节点",
-        "duplicateNode": "复制节点"
+        "duplicateNode": "复制节点",
+        "testLatency": "测试延迟",
+        "testAll": "测试全部节点延迟"
       },
       "labels": {
         "empty": "当前配置暂无节点，点击「添加节点」即可创建。",
         "searchPlaceholder": "搜索节点名称、协议或服务器地址...",
-        "noMatch": "未找到匹配的节点"
+        "noMatch": "未找到匹配的节点",
+        "notLoaded": "节点未在当前内核中加载，无法测试"
       },
       "dialog": {
         "addTitle": "添加节点",

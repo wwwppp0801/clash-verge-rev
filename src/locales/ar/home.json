@@ -170,12 +170,15 @@
       "title": "Nodes",
       "actions": {
         "addNode": "Add Node",
-        "duplicateNode": "Duplicate Node"
+        "duplicateNode": "Duplicate Node",
+        "testLatency": "Test latency",
+        "testAll": "Test latency of all nodes"
       },
       "labels": {
         "empty": "No nodes in current profile. Click \"Add Node\" to create one.",
         "searchPlaceholder": "Search nodes by name, protocol, or server...",
-        "noMatch": "No matching nodes found"
+        "noMatch": "No matching nodes found",
+        "notLoaded": "Node is not loaded in the running core and cannot be tested"
       },
       "dialog": {
         "addTitle": "Add Node",

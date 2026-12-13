@@ -3,6 +3,7 @@ import {
   ContentCopyRounded,
   DeleteOutlined,
   EditOutlined,
+  NetworkCheckRounded,
   SearchOutlined,
 } from '@mui/icons-material'
 import {
@@ -23,13 +24,15 @@ import { useLockFn } from 'ahooks'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { BasePage } from '@/components/base'
+import { BaseLoading, BasePage } from '@/components/base'
 import {
   NodeFormDialog,
   type NodeFormMode,
 } from '@/components/home/node-form-dialog'
 import { useProfiles } from '@/hooks/use-profiles'
-import { useAppRefreshers } from '@/providers/app-data-context'
+import { useProxyDelayState } from '@/hooks/use-proxy-delay-state'
+import { useVerge } from '@/hooks/use-verge'
+import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
 import {
   createProfile,
   enhanceProfiles,
@@ -37,8 +40,10 @@ import {
   readProfileFile,
   saveProfileFile,
 } from '@/services/cmds'
+import delayManager from '@/services/delay'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
+import { getRecord, type InteractableProxyMember } from '@/types/proxy-view'
 import {
   DEFAULT_LOCAL_PROFILE_YAML,
   type RawProxyNode,
@@ -60,11 +65,66 @@ const getDuplicateNodeName = (baseName: string, existingNames: string[]) => {
   return `${baseName}-copy-${index}`
 }
 
+// Profile nodes are tested outside any proxy group, so they share one delay scope.
+const NODES_DELAY_GROUP = '__nodes_page__'
+
+const NodeDelayBadge = ({ member }: { member: InteractableProxyMember }) => {
+  const { t } = useTranslation()
+  const { delayValue, timeout, onDelay } = useProxyDelayState(
+    member,
+    NODES_DELAY_GROUP,
+  )
+
+  if (delayValue === -2) {
+    return (
+      <Box sx={{ px: 0.75, minWidth: 48, display: 'flex' }}>
+        <BaseLoading />
+      </Box>
+    )
+  }
+
+  const untested = delayValue < 0
+  return (
+    <Tooltip title={t('home.components.nodes.actions.testLatency')} arrow>
+      <Box
+        component="button"
+        type="button"
+        onClick={() => void onDelay()}
+        sx={({ palette }) => ({
+          px: 0.75,
+          py: 0.25,
+          minWidth: 48,
+          border: 0,
+          borderRadius: 1,
+          background: 'none',
+          cursor: 'pointer',
+          font: 'inherit',
+          fontSize: 13,
+          color: untested
+            ? 'text.secondary'
+            : delayManager.formatDelayColor(delayValue, timeout),
+          '&:hover': { bgcolor: alpha(palette.primary.main, 0.15) },
+        })}
+      >
+        {untested
+          ? t('shared.actions.check')
+          : delayManager.formatDelay(delayValue, timeout)}
+      </Box>
+    </Tooltip>
+  )
+}
+
 const NodesPage = () => {
   const { t } = useTranslation()
   const theme = useTheme()
   const { current, mutateProfiles, patchProfiles } = useProfiles()
-  const { refreshAll } = useAppRefreshers()
+  const { refreshAll, refreshProxy } = useAppRefreshers()
+  const { proxyView } = useProxiesData()
+  const { verge } = useVerge()
+  const latencyTimeout = verge?.default_latency_timeout || 10000
+  const latencyUrl =
+    verge?.default_latency_test?.trim() ||
+    'http://cp.cloudflare.com/generate_204'
 
   const [loadedState, setLoadedState] = useState<{
     key: string
@@ -72,6 +132,7 @@ const NodesPage = () => {
   }>({ key: '', yaml: '' })
   const [saving, setSaving] = useState(false)
   const [searchText, setSearchText] = useState('')
+  const [testingAll, setTestingAll] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogMode, setDialogMode] = useState<NodeFormMode>('add')
   const [editingNode, setEditingNode] = useState<RawProxyNode | null>(null)
@@ -122,6 +183,48 @@ const NodesPage = () => {
       )
     })
   }, [nodes, searchText])
+
+  useEffect(() => {
+    delayManager.setUrl(NODES_DELAY_GROUP, latencyUrl)
+  }, [latencyUrl])
+
+  const runtimeMembers = useMemo(() => {
+    const members = new Map<string, InteractableProxyMember>()
+    if (!proxyView) return members
+    for (const recordId of proxyView.standalone) {
+      const node = getRecord(proxyView, recordId)
+      if (node?.source.kind !== 'core') continue
+      members.set(node.source.proxyName, {
+        kind: 'node',
+        ref: { kind: 'node', name: node.name, recordId },
+        node,
+      })
+    }
+    return members
+  }, [proxyView])
+
+  const testableMembers = useMemo(
+    () =>
+      filteredNodes.flatMap((node) => {
+        const member = runtimeMembers.get(node.name)
+        return member ? [member] : []
+      }),
+    [filteredNodes, runtimeMembers],
+  )
+
+  const handleTestAll = useLockFn(async () => {
+    setTestingAll(true)
+    try {
+      await delayManager.checkListDelay(
+        testableMembers,
+        NODES_DELAY_GROUP,
+        latencyTimeout,
+      )
+    } finally {
+      setTestingAll(false)
+      void refreshProxy()
+    }
+  })
 
   const openAddDialog = useCallback(() => {
     setDialogMode('add')
@@ -274,6 +377,22 @@ const NodesPage = () => {
             variant="outlined"
             sx={{ height: 24, fontSize: 12 }}
           />
+          <Tooltip title={t('home.components.nodes.actions.testAll')} arrow>
+            <span>
+              <IconButton
+                size="small"
+                color="inherit"
+                disabled={testingAll || testableMembers.length === 0}
+                onClick={handleTestAll}
+              >
+                {testingAll ? (
+                  <CircularProgress size={18} color="inherit" />
+                ) : (
+                  <NetworkCheckRounded fontSize="small" />
+                )}
+              </IconButton>
+            </span>
+          </Tooltip>
           <Button
             variant="contained"
             size="small"
@@ -356,6 +475,7 @@ const NodesPage = () => {
                     ? `${String(node.server)}:${String(node.port)}`
                     : String(node.server)
                   : '-'
+                const runtimeMember = runtimeMembers.get(node.name)
                 return (
                   <Box
                     key={node.name}
@@ -410,6 +530,22 @@ const NodesPage = () => {
                       >
                         {endpoint}
                       </Typography>
+                      {runtimeMember ? (
+                        <NodeDelayBadge member={runtimeMember} />
+                      ) : (
+                        <Tooltip
+                          title={t('home.components.nodes.labels.notLoaded')}
+                          arrow
+                        >
+                          <Typography
+                            variant="caption"
+                            color="text.disabled"
+                            sx={{ minWidth: 48, textAlign: 'center' }}
+                          >
+                            -
+                          </Typography>
+                        </Tooltip>
+                      )}
                     </Box>
 
                     <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
