@@ -131,6 +131,7 @@ jobs:
 
       - name: Pnpm install and prebuild
         run: |
+          rustup target add ${{ matrix.target }}
           pnpm i
           pnpm run prebuild ${{ matrix.target }}
 
