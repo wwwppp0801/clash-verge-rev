@@ -13,7 +13,7 @@ use crate::{
         tray::Tray,
         updater::SilentUpdater,
     },
-    core::{auto_backup::AutoBackupManager, lightweight::auto_lightweight_boot},
+    core::{auto_backup, lightweight::auto_lightweight_boot},
     feat,
     process::AsyncHandler,
     utils::{init, server, window_manager::WindowManager},
@@ -57,12 +57,6 @@ async fn resolve_setup() {
     // Migrate before windows or timers can change the loaded config.
     logging_error!(Type::Setup, init::migrate_short_update_intervals().await);
 
-    if SilentUpdater::global().try_install_on_startup(Handle::app_handle()).await {
-        logging!(info, Type::Setup, "Update installer triggered at startup, exiting");
-        Handle::app_handle().exit(0);
-        return;
-    }
-
     #[cfg(target_os = "macos")]
     resolve_dock_show().await;
     init_startup_script().await;
@@ -86,6 +80,8 @@ async fn resolve_setup() {
     let core_init = AsyncHandler::spawn(|| async {
         init_core_manager().await;
     });
+
+    init_silent_updater();
 
     let _ = futures::join!(
         core_init,
@@ -161,7 +157,22 @@ async fn init_auto_lightweight_boot() {
 }
 
 async fn init_auto_backup() {
-    logging_error!(Type::Setup, AutoBackupManager::global().init().await);
+    auto_backup::init().await;
+}
+
+fn init_silent_updater() {
+    use crate::core::SilentUpdater;
+    use crate::core::handle::Handle;
+
+    logging!(debug, Type::Setup, "Initializing silent updater...");
+
+    let app_handle = Handle::app_handle();
+    let app_handle = app_handle.clone();
+    tokio::spawn(async move {
+        SilentUpdater::global().start_background_check(app_handle).await;
+    });
+
+    logging!(info, Type::Setup, "Silent updater initialized");
 }
 
 // Upstream has no session-end signal support on Linux; see crates/clash-verge-signal.

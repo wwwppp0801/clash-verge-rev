@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useLockFn } from 'ahooks'
-import { forwardRef, useMemo, useState } from 'react'
+import { forwardRef, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -84,7 +84,20 @@ const splitBypass = (value?: string) =>
     .map((item) => item.trim())
     .filter(Boolean)
 
-const buildInitialValues = (verge?: IVergeConfig | null) => ({
+const OS = getSystem()
+
+const DEFAULT_BYPASS =
+  OS === 'windows'
+    ? 'localhost;127.*;192.168.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;*.local;<local>'
+    : OS === 'linux'
+      ? 'localhost,127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,::1'
+      : '127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,*.local,*.crashlytics.com,<local>'
+
+const DEFAULT_BYPASS_CHIPS = splitBypass(DEFAULT_BYPASS)
+
+const BYPASS_SEPARATOR = OS === 'windows' ? ';' : ','
+
+const buildInitialValues = (verge?: IVergeConfig) => ({
   guard: verge?.enable_proxy_guard,
   enable_bypass_check: verge?.enable_bypass_check ?? true,
   bypass: verge?.system_proxy_bypass,
@@ -95,13 +108,52 @@ const buildInitialValues = (verge?: IVergeConfig | null) => ({
   proxy_host: verge?.proxy_host ?? '127.0.0.1',
 })
 
-export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
+const DIALOG_EXIT_TRANSITION_MS = 250
+
+export const SysproxyViewer = forwardRef<DialogRef>((_, ref) => {
+  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [sessionId, setSessionId] = useState(0)
+
+  useSettingDialog(ref, 'sysproxy-viewer', open, () => ({
+    open: () => {
+      if (!open) setSessionId((id) => id + 1)
+      setMounted(true)
+      setOpen(true)
+    },
+    close: () => setOpen(false),
+  }))
+
+  useEffect(() => {
+    if (open || !mounted) return
+    const timer = window.setTimeout(
+      () => setMounted(false),
+      DIALOG_EXIT_TRANSITION_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [open, mounted])
+
+  if (!mounted) return null
+  return (
+    <SysproxyViewerDialog
+      key={sessionId}
+      open={open}
+      onClose={() => setOpen(false)}
+    />
+  )
+})
+
+const SysproxyViewerDialog = ({
+  open,
+  onClose,
+}: {
+  open: boolean
+  onClose: () => void
+}) => {
   const { t } = useTranslation()
-  const systemName = getSystem()
-  const isWindows = systemName === 'windows'
+  const isWindows = OS === 'windows'
   const validReg = useMemo(() => getValidReg(isWindows), [isWindows])
 
-  const [open, setOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const [pacEditorValue, setPacEditorValue] = useState(DEFAULT_PAC)
   const [pacEditorSavedValue, setPacEditorSavedValue] = useState(DEFAULT_PAC)
@@ -124,23 +176,13 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
     proxy_host,
   } = verge ?? {}
 
-  const [value, setValue] = useState(() => buildInitialValues(null))
+  const [value, setValue] = useState(() => buildInitialValues(verge))
   const { data: embeddedServerPort } = useQuery({
     queryKey: ['getEmbeddedServerPort'],
     queryFn: getEmbeddedServerPort,
   })
 
-  const separator = useMemo(() => (isWindows ? ';' : ','), [isWindows])
-
-  const defaultBypass = () => {
-    if (isWindows) {
-      return 'localhost;127.*;192.168.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;*.local;<local>'
-    }
-    if (systemName === 'linux') {
-      return 'localhost,127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,::1'
-    }
-    return '127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,*.local,*.crashlytics.com,<local>'
-  }
+  const separator = BYPASS_SEPARATOR
 
   const { systemProxyAddress } = useSystemData()
   const displayedMixedPort = useDisplayedMixedPort()
@@ -185,63 +227,63 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
     setPacEditorSavedValue(nextPac)
   })
 
-  useSettingDialog(ref, 'sysproxy-viewer', open, () => ({
-    open: () => {
-      setOpen(true)
-      setValue(buildInitialValues(verge))
-      fetchNetworkInterfaces()
-    },
-    close: () => setOpen(false),
-  }))
+  useEffect(() => {
+    let active = true
 
-  const fetchNetworkInterfaces = async () => {
-    try {
-      const interfaces = await getNetworkInterfacesInfo()
-      const ipAddresses: string[] = []
-
-      interfaces.forEach((iface) => {
-        iface.addr.forEach((address) => {
-          if (address.V4?.ip) {
-            ipAddresses.push(address.V4.ip)
-          }
-          if (address.V6?.ip) {
-            ipAddresses.push(address.V6.ip)
-          }
-        })
-      })
-
-      let hostname = ''
+    const fetchNetworkInterfaces = async () => {
       try {
-        hostname = await getSystemHostname()
-        debugLog('获取到主机名:', hostname)
-      } catch (err) {
-        console.error('获取主机名失败:', err)
-      }
+        const interfaces = await getNetworkInterfacesInfo()
+        const ipAddresses: string[] = []
 
-      const options = ['127.0.0.1', 'localhost']
+        interfaces.forEach((iface) => {
+          iface.addr.forEach((address) => {
+            if (address.V4?.ip) {
+              ipAddresses.push(address.V4.ip)
+            }
+            if (address.V6?.ip) {
+              ipAddresses.push(address.V6.ip)
+            }
+          })
+        })
 
-      if (hostname) {
-        if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
-          hostname = `${hostname}.local`
-          options.push(hostname)
-          debugLog('主机名已添加到选项中:', hostname)
-        } else {
-          debugLog('主机名与已有选项重复:', hostname)
+        let hostname = ''
+        try {
+          hostname = await getSystemHostname()
+          debugLog('获取到主机名:', hostname)
+        } catch (err) {
+          console.error('获取主机名失败:', err)
         }
-      } else {
-        debugLog('主机名为空')
+
+        const options = ['127.0.0.1', 'localhost']
+
+        if (hostname) {
+          if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+            hostname = `${hostname}.local`
+            options.push(hostname)
+            debugLog('主机名已添加到选项中:', hostname)
+          } else {
+            debugLog('主机名与已有选项重复:', hostname)
+          }
+        } else {
+          debugLog('主机名为空')
+        }
+
+        options.push(...ipAddresses)
+
+        const uniqueOptions = Array.from(new Set(options))
+        debugLog('最终选项列表:', uniqueOptions)
+        if (active) setHostOptions(uniqueOptions)
+      } catch (error) {
+        console.error('获取网络接口失败:', error)
+        if (active) setHostOptions(['127.0.0.1', 'localhost'])
       }
-
-      options.push(...ipAddresses)
-
-      const uniqueOptions = Array.from(new Set(options))
-      debugLog('最终选项列表:', uniqueOptions)
-      setHostOptions(uniqueOptions)
-    } catch (error) {
-      console.error('获取网络接口失败:', error)
-      setHostOptions(['127.0.0.1', 'localhost'])
     }
-  }
+
+    void fetchNetworkInterfaces()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const onSave = useLockFn(async () => {
     if (value.duration < 1) {
@@ -276,7 +318,7 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
     }
 
     setSaving(true)
-    setOpen(false)
+    onClose()
     setSaving(false)
     const patch: Partial<IVergeConfig> = {}
 
@@ -326,7 +368,7 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
     Promise.resolve().then(async () => {
       try {
         if (Object.keys(patch).length > 0) {
-          mutateVerge({ ...verge, ...patch })
+          mutateVerge((prev) => ({ ...prev, ...patch }))
         }
         if (Object.keys(patch).length > 0) {
           await patchVerge(patch)
@@ -351,8 +393,8 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
       contentSx={{ width: 450, maxHeight: 565 }}
       okBtn={t('shared.actions.save')}
       cancelBtn={t('shared.actions.cancel')}
-      onClose={() => setOpen(false)}
-      onCancel={() => setOpen(false)}
+      onClose={onClose}
+      onCancel={onClose}
       onOk={onSave}
       loading={saving}
       disableOk={saving}
@@ -503,7 +545,7 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
               checked={value.use_default}
               onChange={(_, e) => {
                 if (!e && !value.bypass) {
-                  const nextBypass = defaultBypass()
+                  const nextBypass = DEFAULT_BYPASS
                   setValue((v) => ({
                     ...v,
                     use_default: e,
@@ -575,7 +617,7 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
             />
             <Box sx={{ padding: '0 2px 5px' }}>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                {splitBypass(defaultBypass()).map((item) => (
+                {DEFAULT_BYPASS_CHIPS.map((item) => (
                   <Chip key={item} label={item} size="small" />
                 ))}
               </Box>
@@ -618,7 +660,7 @@ export const SysproxyViewer = forwardRef<DialogRef>((props, ref) => {
       </List>
     </BaseDialog>
   )
-})
+}
 
 const FlexBox = styled('div')`
   display: flex;

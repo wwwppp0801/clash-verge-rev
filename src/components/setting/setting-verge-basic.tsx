@@ -46,6 +46,7 @@ const languageOptions = supportedLanguages.map((code) => {
     jp: '日本語',
     zhtw: '繁體中文',
     pt: 'Português',
+    vi: 'Tiếng Việt',
   }
   const label = labels[code] || code
   return { code, label }
@@ -72,7 +73,7 @@ const SettingVergeBasic = ({ onError }: Props) => {
   const backupRef = useRef<DialogRef>(null)
 
   const onChangeData = (patch: any) => {
-    mutateVerge({ ...verge, ...patch })
+    mutateVerge((prev) => ({ ...prev, ...patch }))
   }
 
   const onCopyClashEnv = useCallback(async () => {
