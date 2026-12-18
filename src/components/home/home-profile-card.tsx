@@ -33,11 +33,11 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
-import { useProfiles } from '@/hooks/use-profiles'
 import { useAppRefreshers } from '@/providers/app-data-context'
 import {
   createProfile,
   getProfiles,
+  patchProfilesConfig,
   readProfileFile,
   updateProfile,
 } from '@/services/cmds'
@@ -284,7 +284,6 @@ export const HomeProfileCard = ({
 }: HomeProfileCardProps) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { patchProfiles } = useProfiles()
   const { refreshAll } = useAppRefreshers()
 
   // 更新当前订阅
@@ -358,7 +357,7 @@ export const HomeProfileCard = ({
         afterProfiles.items?.find((item) => !existingUids.has(item.uid)) ??
         afterProfiles.items?.[afterProfiles.items.length - 1]
       if (created?.uid) {
-        await patchProfiles({ current: created.uid })
+        await patchProfilesConfig({ current: created.uid })
       }
 
       onProfileUpdated?.()

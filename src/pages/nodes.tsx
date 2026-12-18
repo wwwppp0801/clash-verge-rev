@@ -37,6 +37,7 @@ import {
   createProfile,
   enhanceProfiles,
   getProfiles,
+  patchProfilesConfig,
   readProfileFile,
   saveProfileFile,
 } from '@/services/cmds'
@@ -117,7 +118,7 @@ const NodeDelayBadge = ({ member }: { member: InteractableProxyMember }) => {
 const NodesPage = () => {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { current, mutateProfiles, patchProfiles } = useProfiles()
+  const { current, mutateProfiles } = useProfiles()
   const { refreshAll, refreshProxy } = useAppRefreshers()
   const { proxyView } = useProxiesData()
   const { verge } = useVerge()
@@ -290,7 +291,7 @@ const NodesPage = () => {
             afterProfiles.items?.find((item) => !existingUids.has(item.uid)) ??
             afterProfiles.items?.[afterProfiles.items.length - 1]
           if (created?.uid) {
-            await patchProfiles({ current: created.uid })
+            await patchProfilesConfig({ current: created.uid })
             setLoadedState({
               key: `${created.uid}:${created.updated ?? 0}`,
               yaml: nextYaml,
