@@ -260,7 +260,7 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$app"
             check_identity "$app"
             for bin in clash-verge-service clash-verge-service-install clash-verge-service-uninstall; do
-              check_identity "$app/Contents/Resources/${bin}"
+              check_identity "$app/Contents/Resources/resources/${bin}"
             done
             if [ "$NOTARIZE" = "true" ]; then
               xcrun stapler validate "$app"
