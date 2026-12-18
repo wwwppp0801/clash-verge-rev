@@ -134,6 +134,38 @@ jobs:
           pnpm i
           pnpm run prebuild ${{ matrix.target }}
 
+      - name: Sign macOS service binaries
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="${RUNNER_TEMP}/service-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          CERT_PATH="${RUNNER_TEMP}/service-certificate.p12"
+          cleanup() {
+            rm -f "${CERT_PATH}"
+            security delete-keychain "${KEYCHAIN_PATH}" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          echo "${APPLE_CERTIFICATE}" | base64 --decode > "${CERT_PATH}"
+          security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -P "${APPLE_CERTIFICATE_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" login.keychain-db
+          for bin in clash-verge-service clash-verge-service-install clash-verge-service-uninstall; do
+            codesign --force --sign "${APPLE_SIGNING_IDENTITY}" --keychain "${KEYCHAIN_PATH}" \
+              --options runtime --timestamp \
+              --identifier "io.github.clash-verge-rev.clash-verge-rev-service-ipc" \
+              "src-tauri/resources/${bin}"
+            codesign --verify --strict --verbose=2 "src-tauri/resources/${bin}"
+          done
+
       - name: Tauri build
         shell: bash
         env:
@@ -227,6 +259,9 @@ jobs:
           for app in "${apps[@]}"; do
             codesign --verify --deep --strict --verbose=2 "$app"
             check_identity "$app"
+            for bin in clash-verge-service clash-verge-service-install clash-verge-service-uninstall; do
+              check_identity "$app/Contents/Resources/${bin}"
+            done
             if [ "$NOTARIZE" = "true" ]; then
               xcrun stapler validate "$app"
               spctl --assess --type execute --verbose=4 "$app"

@@ -8,7 +8,7 @@ export const developmentServiceDirectoryEnvironment =
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const serviceRepository = resolve(
   repositoryRoot,
-  '..',
+  'crates',
   'clash-verge-service-ipc',
 )
 const serviceManifest = join(serviceRepository, 'Cargo.toml')
