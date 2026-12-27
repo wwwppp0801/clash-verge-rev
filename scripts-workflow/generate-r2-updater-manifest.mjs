@@ -242,7 +242,7 @@ function parseArgs(argv) {
     out: 'site/updater/latest.json',
     tag: process.env.RELEASE_TAG || '',
     version: process.env.RELEASE_VERSION || '',
-    baseUrl: process.env.R2_BASE_URL || 'https://clash.wangp.org',
+    baseUrl: process.env.R2_BASE_URL || 'https://clash.clipbin.app',
     updaterPrefix: process.env.UPDATER_PREFIX || '',
     pubDate: process.env.BUILD_TIME || new Date().toISOString(),
     notes: '',

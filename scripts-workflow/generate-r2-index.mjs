@@ -21,7 +21,7 @@ function parseArgs(argv) {
     outDir: 'site',
     tag: process.env.RELEASE_TAG || 'dev',
     version: process.env.RELEASE_VERSION || '',
-    baseUrl: process.env.R2_BASE_URL || 'https://clash.wangp.org',
+    baseUrl: process.env.R2_BASE_URL || 'https://clash.clipbin.app',
     buildTime: process.env.BUILD_TIME || new Date().toISOString(),
     existingManifest: '',
     fromManifest: '',

@@ -221,7 +221,7 @@ jobs:
               plugins: {
                 updater: {
                   pubkey,
-                  endpoints: ["https://clash.wangp.org/updater/latest.json"]
+                  endpoints: ["https://clash.clipbin.app/updater/latest.json"]
                 }
               }
             }, null, 2) + "\n");
@@ -361,7 +361,7 @@ jobs:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       BUILD_TIME: ${{ needs.prepare.outputs.build_time }}
       R2_BUCKET: clash-verge-rev
-      R2_BASE_URL: https://clash.wangp.org
+      R2_BASE_URL: https://clash.clipbin.app
       UPDATER_PREFIX: updater/artifacts/${{ needs.prepare.outputs.tag }}/${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout Repository

@@ -6,7 +6,7 @@ import {
   validateExistingManifest,
 } from './generate-r2-index.mjs'
 
-const BASE = 'https://clash.wangp.org'
+const BASE = 'https://clash.clipbin.app'
 
 function asset(tag, name, platform, arch, ext, sha256 = `${name}-sha`) {
   return {

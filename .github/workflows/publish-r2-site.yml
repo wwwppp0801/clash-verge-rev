@@ -15,7 +15,7 @@ jobs:
       cancel-in-progress: false
     env:
       R2_BUCKET: clash-verge-rev
-      R2_BASE_URL: https://clash.wangp.org
+      R2_BASE_URL: https://clash.clipbin.app
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7

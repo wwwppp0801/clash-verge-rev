@@ -49,7 +49,7 @@ test('buildUpdaterManifest maps signed Windows NSIS and macOS tar.gz while ignor
       artifactsDir: dir,
       tag: 'v2.6.0-wp.10',
       version: '2.6.0-wp.10',
-      baseUrl: 'https://clash.wangp.org',
+      baseUrl: 'https://clash.clipbin.app',
       updaterPrefix: 'updater/artifacts/v2.6.0-wp.10/999-1',
       pubDate: '2026-04-16T00:00:00Z',
     })
@@ -58,7 +58,7 @@ test('buildUpdaterManifest maps signed Windows NSIS and macOS tar.gz while ignor
     assert.equal(manifest.version, '2.6.0-wp.10')
     assert.deepEqual(manifest.platforms['windows-x86_64'], {
       signature: 'WIN_SIG',
-      url: 'https://clash.wangp.org/updater/artifacts/v2.6.0-wp.10/999-1/Clash.Verge_2.6.0-wp.10_x64-setup.exe',
+      url: 'https://clash.clipbin.app/updater/artifacts/v2.6.0-wp.10/999-1/Clash.Verge_2.6.0-wp.10_x64-setup.exe',
     })
     assert.deepEqual(
       manifest.platforms['windows-x86_64-nsis'],
@@ -66,7 +66,7 @@ test('buildUpdaterManifest maps signed Windows NSIS and macOS tar.gz while ignor
     )
     assert.deepEqual(manifest.platforms['darwin-aarch64'], {
       signature: 'MAC_SIG',
-      url: 'https://clash.wangp.org/updater/artifacts/v2.6.0-wp.10/999-1/Clash.Verge_2.6.0-wp.10_aarch64.app.tar.gz',
+      url: 'https://clash.clipbin.app/updater/artifacts/v2.6.0-wp.10/999-1/Clash.Verge_2.6.0-wp.10_aarch64.app.tar.gz',
     })
     assert.deepEqual(
       manifest.platforms['darwin-aarch64-app'],
@@ -91,7 +91,7 @@ test('buildUpdaterManifest rejects missing or empty signatures', () => {
           artifactsDir: dir,
           tag: 'v2.6.0-wp.10',
           version: '2.6.0-wp.10',
-          baseUrl: 'https://clash.wangp.org',
+          baseUrl: 'https://clash.clipbin.app',
           pubDate: '2026-04-16T00:00:00Z',
         }),
       /Missing required signature file/,
@@ -107,7 +107,7 @@ test('buildUpdaterManifest rejects missing or empty signatures', () => {
           artifactsDir: dir,
           tag: 'v2.6.0-wp.10',
           version: '2.6.0-wp.10',
-          baseUrl: 'https://clash.wangp.org',
+          baseUrl: 'https://clash.clipbin.app',
           pubDate: '2026-04-16T00:00:00Z',
         }),
       /Empty signature file/,
@@ -136,7 +136,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       platforms: {
         'darwin-aarch64': {
           signature: 'MAC_SIG',
-          url: 'https://clash.wangp.org/mac',
+          url: 'https://clash.clipbin.app/mac',
         },
       },
     }
@@ -144,7 +144,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       artifactsDir: dir,
       tag: 'v2.6.0-wp.10',
       version: '2.6.0-wp.10',
-      baseUrl: 'https://clash.wangp.org',
+      baseUrl: 'https://clash.clipbin.app',
       pubDate: '2026-04-16T00:00:00Z',
       existingManifest: existingSame,
     })
@@ -159,7 +159,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       platforms: {
         'darwin-aarch64': {
           signature: 'MAC_SIG',
-          url: 'https://clash.wangp.org/mac11',
+          url: 'https://clash.clipbin.app/mac11',
         },
       },
     }
@@ -167,7 +167,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       artifactsDir: dir,
       tag: 'v2.6.0-wp.10',
       version: '2.6.0-wp.10',
-      baseUrl: 'https://clash.wangp.org',
+      baseUrl: 'https://clash.clipbin.app',
       pubDate: '2026-04-16T00:00:00Z',
       existingManifest: existingHigher,
     })
@@ -181,7 +181,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       platforms: {
         'darwin-aarch64': {
           signature: 'OLD_MAC',
-          url: 'https://clash.wangp.org/mac9',
+          url: 'https://clash.clipbin.app/mac9',
         },
       },
     }
@@ -189,7 +189,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       artifactsDir: dir,
       tag: 'v2.6.0-wp.10',
       version: '2.6.0-wp.10',
-      baseUrl: 'https://clash.wangp.org',
+      baseUrl: 'https://clash.clipbin.app',
       pubDate: '2026-04-16T00:00:00Z',
       existingManifest: existingLower,
     })
@@ -209,7 +209,7 @@ test('buildUpdaterManifest handles same-version merge, higher-version preservati
       artifactsDir: dir,
       tag: 'v2.6.0-wp.10',
       version: '2.6.0-wp.10',
-      baseUrl: 'https://clash.wangp.org',
+      baseUrl: 'https://clash.clipbin.app',
       pubDate: '2026-04-16T00:00:00Z',
       existingManifest: existingLower,
     })
