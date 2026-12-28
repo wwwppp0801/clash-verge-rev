@@ -119,7 +119,9 @@ export function ProfileViewer({ onChange, ref }: ProfileViewerProps) {
         const isRemote = form.type === 'remote'
         const isUpdate = openType === 'edit'
 
-        const isActivating = isUpdate && form.uid === (profiles?.current ?? '')
+        const isActivating =
+          (isUpdate && form.uid === (profiles?.current ?? '')) ||
+          (openType === 'new' && !profiles?.current)
 
         // Preserve proxy settings when the remote retry succeeds through another route.
         const originalOptions = {
