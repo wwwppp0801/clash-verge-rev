@@ -29,8 +29,8 @@ A Clash Meta GUI based on <a href="https://github.com/tauri-apps/tauri">Tauri</a
 
 ## Install
 
-请到本仓库自建发布页下载对应的安装包：[https://clash.wangp.org](https://clash.wangp.org)<br>
-Download installers from the mirror page: [https://clash.wangp.org](https://clash.wangp.org)<br>
+请到本仓库自建发布页下载对应的安装包：[https://clash.clipbin.app](https://clash.clipbin.app)<br>
+Download installers from the mirror page: [https://clash.clipbin.app](https://clash.clipbin.app)<br>
 Supports Windows (x64), Linux (x64) and macOS 11+ (Apple Silicon / Intel).
 支持 Windows (x64)、Linux (x64) 和 macOS 11+ (Apple Silicon / Intel)。
 
