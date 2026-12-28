@@ -1,4 +1,4 @@
-# First-Party R2 Auto-Updater Setup (`clash.wangp.org`)
+# First-Party R2 Auto-Updater Setup (`clash.clipbin.app`)
 
 This fork (`wwwppp0801/clash-verge-rev`) publishes signed Tauri v2 updater artifacts and `updater/latest.json` to Cloudflare R2 via `.github/workflows/release-r2.yml`.
 
@@ -28,7 +28,7 @@ During `.github/workflows/release-r2.yml`:
    - `version`: resolved SemVer (e.g. `2.6.0-wp.10`)
    - `bundle.createUpdaterArtifacts`: `true`
    - `plugins.updater.pubkey`: `vars.TAURI_UPDATER_PUBLIC_KEY`
-   - `plugins.updater.endpoints`: `["https://clash.wangp.org/updater/latest.json"]`
+   - `plugins.updater.endpoints`: `["https://clash.clipbin.app/updater/latest.json"]`
 3. Tauri signs Windows NSIS (`*-setup.exe` + `.sig`) and macOS app bundles (`*.app.tar.gz` + `.sig`). Manual installers (`.dmg`, `.msi`, `.exe`, and Linux `.deb`/`.rpm`) are preserved on `index.html`.
 4. `publish-r2` (serialized across refs via `release-r2-publish` concurrency group):
    - Fetches the live `updater/latest.json` (only HTTP 404 is treated as first publish; transient non-200/404 errors fail fast).
@@ -45,9 +45,9 @@ During `.github/workflows/release-r2.yml`:
 
 ## 4. Cloudflare Cache Configuration
 
-`release-r2.yml` sets `Cache-Control: no-store` on `updater/latest.json`, `index.html`, and `releases.json`. If a Cloudflare Cache Rule overrides origin headers on `clash.wangp.org`, add a Cache Rule matching `URI Path equals /updater/latest.json` with **Bypass cache** so clients always see the latest manifest immediately.
+`release-r2.yml` sets `Cache-Control: no-store` on `updater/latest.json`, `index.html`, and `releases.json`. If a Cloudflare Cache Rule overrides origin headers on `clash.clipbin.app`, add a Cache Rule matching `URI Path equals /updater/latest.json` with **Bypass cache** so clients always see the latest manifest immediately.
 
 ## 5. Bootstrap & Upgrade Path
 
-- **Existing clients** built before this change have empty updater endpoints and the upstream public key. They require **one manual upgrade** from `https://clash.wangp.org` to a build produced by the updated `release-r2.yml`.
+- **Existing clients** built before this change have empty updater endpoints and the upstream public key. They require **one manual upgrade** from `https://clash.clipbin.app` to a build produced by the updated `release-r2.yml`.
 - **Subsequent releases** are picked up automatically by the client's background updater (when `auto_check_update` is enabled) and staged for user-confirmed installation on next startup, or via Settings -> Check for Updates.
