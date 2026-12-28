@@ -353,9 +353,11 @@ export const HomeProfileCard = ({
       )
 
       const afterProfiles = await getProfiles()
-      const created =
-        afterProfiles.items?.find((item) => !existingUids.has(item.uid)) ??
-        afterProfiles.items?.[afterProfiles.items.length - 1]
+      const created = afterProfiles.items?.find(
+        (item) =>
+          !existingUids.has(item.uid) &&
+          (item.type === 'local' || item.type === 'remote'),
+      )
       if (created?.uid) {
         await patchProfilesConfig({ current: created.uid })
       }
